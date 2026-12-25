@@ -10,14 +10,34 @@
 
 1. 使用 Apple Silicon Mac，目标系统为 macOS 13 或更新版本。需要另行安装 Codex 桌面端或 CLI。
 2. 打开下载的 DMG，把 CodexProxyLauncher 拖到 Applications 文件夹。如果正在升级，请先在菜单栏退出旧版。
-3. 从「应用程序」中打开 CodexProxyLauncher。此版本使用临时签名，未经 Apple 公证。如果系统阻止打开，请先核实来源和校验值，确认信任后参考 [Apple 的单个应用打开说明](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)。
+3. 从「应用程序」中打开 CodexProxyLauncher。如果 macOS 提示「Apple 无法验证」，请按下方步骤处理。
 4. 点击菜单栏的纸飞机，进入「管理代理」添加节点。选好节点后点击「启动 Codex Desktop」，或按下文配置 CLI。
 
-可选校验步骤：从同一版本下载 [SHA-256 文件](https://github.com/RooQs/CodexProxyLauncher/releases/latest/download/CodexProxyLauncher-arm64.dmg.sha256)，将两个文件放在同一目录，在该目录运行：
+### 首次打开时提示「Apple 无法验证」
+
+v1.0.0 使用临时签名，未经 Apple 公证。从 GitHub 下载后，macOS 可能会显示以下提示。
+
+<img src="docs/macos-first-open.png" width="360" alt="macOS 提示未打开 CodexProxyLauncher，Apple 无法验证应用，窗口底部有完成和移到纸篓两个按钮">
+
+1. 在上图中点击 **「完成」**，保留已安装的应用。
+2. 确认 DMG 来自[本项目的 Releases 页面](https://github.com/RooQs/CodexProxyLauncher/releases)，并按下方说明核对 SHA-256。
+3. 如果你信任该应用，打开 **「系统设置」→「隐私与安全性」**，向下滚动到「安全性」，找到 CodexProxyLauncher，点击 **「仍要打开」**。
+4. 按系统提示验证身份，并在确认窗口中点击 **「打开」**。macOS 会记住这次授权，以后通常可以直接打开这个版本。
+
+如果找不到「仍要打开」，请从「应用程序」再次尝试打开 CodexProxyLauncher，然后返回「隐私与安全性」查看。
+
+> [!IMPORTANT]
+> 以上步骤只适用于图中的「Apple 无法验证」提示，无需关闭系统安全保护。如果校验失败，或系统明确提示应用会损坏电脑，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
+
+### 校验安装包
+
+从同一版本的发布页下载 DMG 和对应的 `.sha256` 文件，放在同一目录。以[最新版校验文件](https://github.com/RooQs/CodexProxyLauncher/releases/latest/download/CodexProxyLauncher-arm64.dmg.sha256)为例，在该目录运行以下命令。
 
 ```sh
 shasum -a 256 -c CodexProxyLauncher-arm64.dmg.sha256
 ```
+
+看到 `CodexProxyLauncher-arm64.dmg: OK` 表示文件与发布的校验值一致。
 
 ## 使用
 
