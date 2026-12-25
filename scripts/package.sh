@@ -31,7 +31,7 @@ test "$(readlink "$mountpoint/Applications")" = /Applications
 test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")" = "$version"
 for exe in "$app" codex-proxy; do
   test -x "$bundle/Contents/MacOS/$exe"
-  lipo -verify_arch "$arch" "$bundle/Contents/MacOS/$exe"
+  lipo "$bundle/Contents/MacOS/$exe" -verify_arch "$arch"
 done
 codesign --verify --deep --strict "$bundle"
 hdiutil detach "$mountpoint" -quiet
