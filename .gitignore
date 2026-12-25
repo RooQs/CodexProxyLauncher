@@ -1,0 +1,12 @@
+.DS_Store
+*.app/
+*.dmg
+*.log
+/dist/
+/build/
+.env*
+*.p12
+*.key
+*.pem
+proxies.tsv
+http-proxy.txt
