@@ -6,9 +6,13 @@ if [[ -n "${RELEASE_TAG:-}" && "$RELEASE_TAG" != "v$version" ]]; then
   echo "Tag must be v$version (see VERSION)" >&2
   exit 2
 fi
-bash source/build.sh
+case "${1:-}" in
+  "") bash source/build.sh ;;
+  --no-build) test -d build/CodexProxyLauncher.app ;;
+  *) echo 'Usage: bash scripts/package.sh [--no-build]' >&2; exit 2 ;;
+esac
 app=CodexProxyLauncher
-arch=$(uname -m)
+arch=${TARGET_ARCH:-$(uname -m)}
 file="$app-$arch.dmg"
 mkdir -p dist
 tmp=$(mktemp -d)
@@ -22,8 +26,8 @@ trap cleanup EXIT
 mkdir "$tmp/stage" "$mountpoint"
 ditto --noextattr --noqtn "build/$app.app" "$tmp/stage/$app.app"
 ln -s /Applications "$tmp/stage/Applications"
-hdiutil create -quiet -volname "$app" -srcfolder "$tmp/stage" -format UDZO -fs HFS+ "$tmp/$file"
-hdiutil verify -quiet "$tmp/$file"
+hdiutil create -volname "$app" -srcfolder "$tmp/stage" -format UDZO -fs HFS+ "$tmp/$file"
+hdiutil verify "$tmp/$file"
 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mountpoint" -quiet "$tmp/$file"
 mounted=1
 bundle="$mountpoint/$app.app"

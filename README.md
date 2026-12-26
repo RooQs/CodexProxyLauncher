@@ -74,9 +74,20 @@ bash scripts/package.sh      # 重新构建，打包并挂载校验 DMG，输出
 
 可选的 `LOCAL_TESTS=1 bash source/build.sh` 还会启动本机模拟代理，并在钥匙串中创建、读取和删除临时测试项。测试不需要真实代理凭据。
 
-## 发布
+## 持续集成与发布
 
-推送到 main、提交拉取请求或在 Actions 页面手动运行 **macOS DMG** 会生成可下载的构建产物。发布新版本时，先更新根目录的 `VERSION` 并提交，再推送对应的版本标签。
+| 操作 | 自动执行 | 是否发布 |
+| --- | --- | --- |
+| 只修改 README、截图或文档 | 跳过构建 | 否 |
+| 向 main 推送或提交 PR，修改源码、构建脚本、工作流或 VERSION | [CI](https://github.com/RooQs/CodexProxyLauncher/actions/workflows/ci.yml) 执行测试和编译，同一分支过期的 CI 自动取消 | 否 |
+| 手动运行 [macOS DMG](https://github.com/RooQs/CodexProxyLauncher/actions/workflows/dmg.yml)，留空 `publish_tag` | 构建并校验 Apple Silicon DMG，保留产物 14 天 | 否 |
+| 推送与 VERSION 一致的版本标签 | 构建、挂载、检查签名和架构，生成 SHA-256 校验文件 | 是 |
+
+默认使用 Intel 构建机执行原生测试，发布时交叉编译两个 arm64 可执行文件。手动构建可通过 `runner` 切换为 `macos-26` 原生 ARM 构建机或另一台 Intel 构建机。构建机架构不会改变下载包的目标架构。
+
+### 发布新版本
+
+先更新根目录的 `VERSION`（例如 `1.0.1`），提交修改，确认 CI 通过后再推送版本标签。
 
 ```sh
 git push origin main
@@ -85,4 +96,8 @@ git tag "$tag"
 git push origin "$tag"
 ```
 
-标签必须与 VERSION 匹配。工作流检查 DMG 完整性、应用签名、架构、版本号和 Applications 快捷方式。验证通过后，发布任务才会将 DMG 和 SHA-256 文件上传到 GitHub Releases。
+### 发布失败时
+
+- 构建机长时间未分配时，可以取消排队的发布任务，在 **macOS DMG → Run workflow** 中选择其他构建机。只想试打包时保留分支 main 并留空 `publish_tag`。
+- 要恢复发布，请在 **Use workflow from** 中选中对应的版本标签，在 `publish_tag` 填入同一个标签。只适用于含新版工作流的标签。选择分支时不能发布。
+- 工作流会先创建草稿，两份文件上传完成后才公开。重试可补齐草稿。已公开的完整版本会跳过，已公开但缺文件的版本会停止并提示检查。不要移动已经发布的标签。

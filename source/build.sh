@@ -7,12 +7,28 @@ version=$(cat ../VERSION)
 export MACOSX_DEPLOYMENT_TARGET=13.0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-clang -fobjc-arc -fblocks -c ui.m -o "$tmp/ui.o"
-rustc --edition 2021 -C link-arg="$tmp/ui.o" -l framework=Cocoa -l framework=QuartzCore -l framework=ServiceManagement -l framework=Security -l curl --test main.rs -o "$tmp/tests"
+host=$(uname -m)
+target=${TARGET_ARCH:-$host}
+case "$target" in
+  arm64) triple=aarch64-apple-darwin ;;
+  x86_64) triple=x86_64-apple-darwin ;;
+  *) echo "Unsupported architecture: $target" >&2; exit 2 ;;
+esac
+libs=(-l framework=Cocoa -l framework=QuartzCore -l framework=ServiceManagement -l framework=Security -l curl)
+# Run tests and the icon generator on the host, even for cross builds.
+clang -fobjc-arc -fblocks -arch "$host" -c ui.m -o "$tmp/test-ui.o"
+rustc --edition 2021 -C link-arg="$tmp/test-ui.o" "${libs[@]}" --test main.rs -o "$tmp/tests"
 "$tmp/tests"
 if [[ "${LOCAL_TESTS:-0}" = 1 ]]; then "$tmp/tests" --ignored --test-threads=1; fi
-rustc --edition 2021 -C link-arg="$tmp/ui.o" -l framework=Cocoa -l framework=QuartzCore -l framework=ServiceManagement -l framework=Security -l curl -O main.rs -o "$tmp/launcher"
-rustc --edition 2021 -A dead_code -O wrapper.rs -o "$tmp/codex-proxy"
+if [[ "$target" == "$host" ]]; then
+  cp "$tmp/test-ui.o" "$tmp/ui.o"
+else
+  clang -fobjc-arc -fblocks -arch "$target" -c ui.m -o "$tmp/ui.o"
+fi
+rustc --target "$triple" --edition 2021 -C link-arg="$tmp/ui.o" "${libs[@]}" -O main.rs -o "$tmp/launcher"
+rustc --target "$triple" --edition 2021 -A dead_code -O wrapper.rs -o "$tmp/codex-proxy"
+lipo "$tmp/launcher" -verify_arch "$target"
+lipo "$tmp/codex-proxy" -verify_arch "$target"
 build_app(){
   dir="$tmp/$1.app"
   mkdir -p "$dir/Contents/MacOS" "$dir/Contents/Resources"
