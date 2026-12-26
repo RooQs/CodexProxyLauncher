@@ -1,4 +1,5 @@
 mod shared;
+mod bypass;
 use std::{env,process::{Command,Stdio},os::unix::{net::UnixStream,process::CommandExt},io::{Read,Write},time::Duration,thread,path::PathBuf};
 fn run()->Result<(),String>{
     if env::var_os("CPL_WRAPPER_PID").is_some_and(|n|n==std::process::id().to_string().as_str()){
@@ -33,7 +34,8 @@ fn run()->Result<(),String>{
     if !shared::valid_cli(&cli){return Err("未找到可用的 Codex CLI，请在客户端设置中重新检测。".into())}
     let url=format!("http://127.0.0.1:{port}");
     let mut cmd=Command::new(&cli);
-    for key in shared::KEYS{cmd.env(key,shared::value(key,&url));}
+    let no_proxy=bypass::Config::load(&shared::dir())?.compile()?.environment();
+    for key in shared::KEYS{cmd.env(key,shared::value(key,&url,&no_proxy));}
     if let Some(parent)=cli.parent(){
         let mut paths=vec![parent.to_path_buf()];
         paths.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));

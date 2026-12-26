@@ -219,6 +219,7 @@ char *settings(const char *rows,int *index,const char *error,const char *draft){
         return action==0 && ctrl.answer?strdup(ctrl.answer.UTF8String):NULL;
     }
 }
+#include "bypass_ui.h"
 #include "auth.h"
 
 void processEvents(void){

@@ -2,6 +2,7 @@ use super::*;
 use std::{io::{Read,Write},os::unix::{net::UnixListener,fs::{OpenOptionsExt,PermissionsExt}},sync::{Arc,Mutex,atomic::Ordering,mpsc},time::{Duration,Instant,SystemTime,UNIX_EPOCH},thread,collections::HashMap};
 extern "C" {
     fn beginMenu();
+    fn editBypass(flags:*mut u8,custom:*const c_char,error:*const c_char)->*mut c_char;
     fn counter(which:i32)->u64;
     fn tick()->i32;
     fn renderMenu(name:*const c_char,status:*const c_char,details:*const c_char,rows:*const c_char,index:i32,state:i32,clients:*const c_char,stats:*const c_char);
@@ -80,7 +81,8 @@ fn verify_desktop(path:&str)->ResultT<()>{
 fn launch(path:&str,hub:&relay::Hub)->ResultT<()>{
     verify_desktop(path)?;
     if hub.port==0 || hub.route.lock().unwrap().is_none(){return Err("请先配置可用的代理或明确关闭代理以直连。".into())}
-    let out=Command::new("/usr/bin/open").arg("-a").arg(path).args(args(&format!("http://127.0.0.1:{}",hub.port))).output().map_err(|e|e.to_string())?;
+    let rules=hub.bypass.lock().unwrap().clone();
+    let out=Command::new("/usr/bin/open").arg("-a").arg(path).args(desktop_args(&format!("http://127.0.0.1:{}",hub.port),&rules)).output().map_err(|e|e.to_string())?;
     if out.status.success(){Ok(())}else{Err(String::from_utf8_lossy(&out.stderr).into_owned())}
 }
 fn update(hub:&relay::Hub,list:&List,reply:&Mutex<String>,cli:&str)->String{
@@ -95,6 +97,25 @@ fn update(hub:&relay::Hub,list:&List,reply:&Mutex<String>,cli:&str)->String{
         else{format!("{}\t{}",hub.port,cli)};
     error
 }
+fn edit_bypass(dir:&Path,hub:&relay::Hub,config:&mut bypass::Config){
+    let mut next=config.clone();
+    let mut error=String::new();
+    loop{
+        let ptr=unsafe{editBypass(&mut next.flags,c(&next.custom).as_ptr(),c(&error).as_ptr())};
+        if ptr.is_null(){return}
+        next.custom=take(ptr);
+        match next.compile(){
+            Ok(rules)=>{
+                if let Err(e)=next.save(dir){alert(&e);return}
+                *hub.bypass.lock().unwrap()=Arc::new(rules);
+                *config=next;
+                log(dir,"bypass rules updated");
+                return
+            }
+            Err(e)=>error=e,
+        }
+    }
+}
 pub fn run()->ResultT<()>{
     let dir=shared::dir();
     fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
@@ -104,6 +125,8 @@ pub fn run()->ResultT<()>{
     unsafe{beginMenu()};
     relay::initialize()?;
     let mut hub=relay::Hub::default();
+    let mut config=bypass::Config::load(&dir)?;
+    *hub.bypass.lock().unwrap()=Arc::new(config.compile()?);
     let mut bind_error=hub.bind(get("port") as u16).err().unwrap_or_default();
     let mut clients=discover();
     let reply=Arc::new(Mutex::new(String::new()));
@@ -149,6 +172,7 @@ pub fn run()->ResultT<()>{
             }
             31|32|36=>next=Instant::now(),
             39=>break,
+            41=>edit_bypass(&dir,&hub,&mut config),
             i if i>=100 && ((i-100) as usize)<list.items.len()=>{
                 let prev=list.selected;
                 list.selected=(i-100) as usize;

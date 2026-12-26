@@ -44,6 +44,6 @@ pub fn cli_candidates(apps:&[String],manual:&str)->Vec<PathBuf>{
     paths.into_iter().filter(|p|valid_cli(p)&&seen.insert(p.canonicalize().unwrap_or_default())).collect()
 }
 pub const KEYS:[&str;8]=["HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","ALL_PROXY","all_proxy","NO_PROXY","no_proxy"];
-pub fn value<'a>(key:&str,url:&'a str)->&'a str {
-    if key.eq_ignore_ascii_case("NO_PROXY"){"localhost,127.0.0.1,::1"}else{url}
+pub fn value<'a>(key:&str,url:&'a str,bypass:&'a str)->&'a str {
+    if key.eq_ignore_ascii_case("NO_PROXY"){bypass}else{url}
 }

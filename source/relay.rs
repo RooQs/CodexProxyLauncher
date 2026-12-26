@@ -31,7 +31,7 @@ impl Login {
         if results.is_empty(){format!("{} ms",now.elapsed().as_millis())}else{results.join(" · ")}
     }
 }
-fn serve(mut socket:TcpStream,login:Option<Arc<Login>>)->std::io::Result<()>{
+fn serve(mut socket:TcpStream,login:Option<Arc<Login>>,rules:Arc<bypass::Rules>)->std::io::Result<()>{
     socket.set_read_timeout(Some(Duration::from_secs(10)))?;
     socket.set_write_timeout(Some(Duration::from_secs(30)))?;
     let Some(auth)=login else{return socket.write_all(b"HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n")};
@@ -50,6 +50,7 @@ fn serve(mut socket:TcpStream,login:Option<Arc<Login>>)->std::io::Result<()>{
     let target=words.next().unwrap_or("");
     if target.contains('/') || target.contains('@') || !target.contains(':'){return Ok(())}
     let Ok(url)=proxy(target) else{return Ok(())};
+    let auth=if rules.matches(target){Login::direct()}else{auth};
     socket.set_read_timeout(None)?;
     unsafe{tunnel(socket.as_raw_fd(),c(&url).as_ptr(),auth.proxy.as_ptr(),auth.user.as_ptr(),auth.pass.as_ptr())}
     Ok(())
@@ -57,6 +58,7 @@ fn serve(mut socket:TcpStream,login:Option<Arc<Login>>)->std::io::Result<()>{
 type Connections=Arc<Mutex<std::collections::HashMap<usize,TcpStream>>>;
 #[derive(Default)]
 pub struct Hub{
+    pub bypass:Arc<Mutex<Arc<bypass::Rules>>>,
     pub route:Arc<Mutex<Option<Arc<Login>>>>,
     connections:Connections,
     pub total:Arc<AtomicUsize>,
@@ -72,6 +74,7 @@ impl Hub {
         let current=self.generation.clone();
         let id=current.fetch_add(1,Ordering::SeqCst)+1;
         let route=self.route.clone();
+        let bypass=self.bypass.clone();
         let total=self.total.clone();
         let sockets=self.connections.clone();
         thread::spawn(move||{
@@ -83,10 +86,11 @@ impl Hub {
                 let n=total.fetch_add(1,Ordering::Relaxed);
                 guard.insert(n,copy);
                 let login=route.lock().unwrap().clone();
+                let rules=bypass.lock().unwrap().clone();
                 drop(guard);
                 let map=sockets.clone();
                 thread::spawn(move||{
-                    let _=serve(conn,login);
+                    let _=serve(conn,login,rules);
                     map.lock().unwrap().remove(&n);
                 });
             }

@@ -294,6 +294,7 @@ void renderMenu(const char *name,const char *status,const char *details,const ch
     row(opts,[NSString stringWithFormat:@"检测间隔  ·  %d 秒…",pref("interval")],31,nil);
     row(opts,[NSString stringWithFormat:@"单站超时  ·  %d 秒…",pref("timeout")],32,nil);
     row(opts,[NSString stringWithFormat:@"本地端口  ·  %d…",pref("port")],30,nil);
+    row(opts,@"代理绕过规则…",41,@"arrow.triangle.branch");
     row(opts,@"打开配置目录",28,nil);
     separator(m);row(m,@"退出 CodexProxyLauncher",39,@"power");
     agent.menu=m;bar.menu=m;

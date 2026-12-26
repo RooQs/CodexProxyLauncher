@@ -66,3 +66,51 @@ fn local_relay(){
         assert_eq!(&response,b"pong");worker.join().unwrap();
     }
 }
+
+#[test]
+#[ignore]
+fn relay_applies_bypass_to_new_tunnels(){
+    use std::{net::{TcpStream,TcpListener},sync::Arc,io::{Write,Read},time::Duration};
+    relay::initialize().unwrap();
+    let mut hub=relay::Hub::default();
+    hub.bind(0).unwrap();
+    let dest=TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream=TcpListener::bind("127.0.0.1:0").unwrap();
+    let target=dest.local_addr().unwrap();
+    let item=Item{name:"test".into(),url:format!("http://{}",upstream.local_addr().unwrap()),user:String::new()};
+    *hub.route.lock().unwrap()=Some(relay::Login::load(&item).unwrap());
+    let request=format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n");
+    let dial=||{
+        let mut s=TcpStream::connect(("127.0.0.1",hub.port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        s.write_all(request.as_bytes()).unwrap();
+        s
+    };
+    let accept=|listener:&TcpListener|{
+        listener.set_nonblocking(true).unwrap();
+        for _ in 0..100 {
+            if let Ok((s,_))=listener.accept(){
+                s.set_nonblocking(false).unwrap();
+                s.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+                return s
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        panic!("No connection to {:?}",listener.local_addr())
+    };
+    let cfg=bypass::Config{flags:0,custom:target.to_string()};
+    *hub.bypass.lock().unwrap()=Arc::new(cfg.compile().unwrap());
+    let mut direct=dial();
+    let mut peer=accept(&dest);
+    let mut bytes=[0;128];
+    assert!(direct.read(&mut bytes).unwrap()>0 && bytes.starts_with(b"HTTP/1.1 200"));
+    *hub.bypass.lock().unwrap()=Arc::new(bypass::Rules::default());
+    let _second=dial();
+    let mut routed=accept(&upstream);
+    let n=routed.read(&mut bytes).unwrap();
+    assert!(bytes[..n].starts_with(format!("CONNECT {target}").as_bytes()));
+    direct.write_all(b"keep").unwrap();
+    peer.read_exact(&mut bytes[..4]).unwrap();
+    assert_eq!(&bytes[..4],b"keep");
+    hub.close();
+}

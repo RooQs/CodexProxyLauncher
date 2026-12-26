@@ -1,3 +1,4 @@
+mod bypass;
 mod runtime;
 mod shared;
 mod relay;
@@ -21,13 +22,16 @@ fn proxy(input:&str)->ResultT<String>{
     let n=port.parse::<u16>().ok().filter(|&n|n>0).ok_or("端口范围为 1 到 65535。")?;
     Ok(format!("{scheme}://{host}:{n}"))
 }
-fn args(p:&str)->Vec<String>{
+#[cfg(test)]
+fn args(p:&str)->Vec<String>{desktop_args(p,&bypass::Config::default().compile().unwrap())}
+fn desktop_args(p:&str,rules:&bypass::Rules)->Vec<String>{
+    let no_proxy=rules.environment();
     let mut v=vec![];
     for key in shared::KEYS{
-        let value=shared::value(key,p);
+        let value=shared::value(key,p,&no_proxy);
         v.extend(["--env".into(),format!("{key}={value}")]);
     }
-    v.extend(["--args".into(),format!("--proxy-server={p}"),"--proxy-bypass-list=localhost;127.0.0.1;[::1]".into()]);
+    v.extend(["--args".into(),format!("--proxy-server={p}"),format!("--proxy-bypass-list={}",rules.desktop())]);
     v
 }
 use std::ffi::{c_char,CString,CStr};
